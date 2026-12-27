@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -24,26 +24,26 @@ const bookingSchema = z.object({
     .string()
     .min(1, "Select a date")
     .refine((date) => date >= getToday(), "The date cannot be in the past"),
-  guests: z
+  guests: z.coerce
     .number("Enter the number of guests")
     .int("Enter a whole number")
     .min(1, "At least 1 guest"),
-  mealPlan: z.enum(["room-only", "breakfast", "breakfast-dinner"]),
+  mealPlan: z.string().min(1, "Choose a meal plan"),
   extras: z.array(z.string()),
   comment: z.string().trim().max(200, "Up to 200 characters"),
 });
 
 type BookingFormValues = z.infer<typeof bookingSchema>;
 
-const defaultValues: BookingFormValues = {
+const defaultValues = {
   roomId: "",
   name: "",
   phone: "",
   email: "",
   date: "",
   guests: 1,
-  mealPlan: "room-only",
-  extras: [],
+  mealPlan: "",
+  extras: [] as string[],
   comment: "",
 };
 
@@ -52,34 +52,41 @@ type BookingFormProps = {
 };
 
 export function BookingForm({ rooms }: BookingFormProps) {
+  "use no memo";
+
   const id = useId();
   const {
     register,
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting },
-  } = useForm<BookingFormValues>({
+    formState: { errors, isSubmitting, isSubmitSuccessful },
+  } = useForm({
     resolver: zodResolver(bookingSchema),
+    mode: "onTouched",
     defaultValues,
   });
 
+  useEffect(() => {
+    if (isSubmitSuccessful) {
+      reset();
+    }
+  }, [isSubmitSuccessful, reset]);
+
   async function onSubmit(values: BookingFormValues) {
     try {
-      await createBooking(values);
-      toast.success("Booking created");
-      reset();
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Something went wrong";
-      setError("root", { message });
+      const booking = await createBooking(values);
+      toast.success(`Booking created: ${booking.name}, ${booking.date}`);
+    } catch {
+      setError("root", {
+        message:
+          "Could not create the booking. Check the details and try again.",
+      });
     }
   }
 
   return (
     <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
-      {errors.root && <p className={styles.formError}>{errors.root.message}</p>}
-
       <div className={styles.field}>
         <label className={styles.label} htmlFor={`${id}-roomId`}>
           Room
@@ -163,7 +170,7 @@ export function BookingForm({ rooms }: BookingFormProps) {
           </label>
           <input
             id={`${id}-guests`}
-            {...register("guests", { valueAsNumber: true })}
+            {...register("guests")}
             className={styles.input}
             type="number"
           />
@@ -193,6 +200,9 @@ export function BookingForm({ rooms }: BookingFormProps) {
             Breakfast and dinner
           </label>
         </div>
+        {errors.mealPlan && (
+          <p className={styles.error}>{errors.mealPlan.message}</p>
+        )}
       </fieldset>
 
       <fieldset className={styles.group}>
@@ -230,6 +240,8 @@ export function BookingForm({ rooms }: BookingFormProps) {
           <p className={styles.error}>{errors.comment.message}</p>
         )}
       </div>
+
+      {errors.root && <p className={styles.formError}>{errors.root.message}</p>}
 
       <button className={styles.button} type="submit" disabled={isSubmitting}>
         {isSubmitting ? "Booking..." : "Book"}
