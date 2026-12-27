@@ -22,7 +22,8 @@ export async function createBooking(
   });
 
   if (!res.ok) {
-    throw new Error(`Request failed with status ${res.status}`);
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.message ?? "Could not create the booking");
   }
 
   return res.json();
